@@ -350,7 +350,7 @@ app.post('/api/pair', async (request, reply) => {
 app.get('/api/devices', async (request, reply) => {
   const user = userFromRequest(request)
   if (!user) return fail(reply, 401, 'unauthorized')
-  const rows = db.prepare('SELECT * FROM devices WHERE user_id = ? ORDER BY paired_at DESC').all(user.id)
+  const rows = db.prepare('SELECT * FROM devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY paired_at DESC').all(user.id)
   return { devices: rows.map(serializeDevice) }
 })
 
