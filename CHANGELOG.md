@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0
+
+- First stable release of the DSH review workspace, published for the
+  “智核杯” AI website track.
+- Web review console: review list, per-file diff, line-level AI notes,
+  approve/reject/edit/reset, round markers, floating finish bar, and the
+  global Ask AI panel.
+- Main-agent review chat, unique `review-xxxx` names, and non-blocking
+  review waiter.
+- Live demo: https://review.xthw.top
+
 ## 0.9.4
 
 - Fix web review chat appended to the main agent without a `role: "user"`

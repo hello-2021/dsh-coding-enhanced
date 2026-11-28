@@ -9,7 +9,9 @@ Queue every AI edit · rewind whole turns · hand review to a non-blocking waite
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![DSH](https://img.shields.io/badge/DSH-0.2.x-4d6bfe)
 ![Platform](https://img.shields.io/badge/platform-Desktop%20%7C%20Web-2da44e)
-![Status](https://img.shields.io/badge/status-beta-orange)
+![Status](https://img.shields.io/badge/status-1.0.0-2da44e)
+
+**Live review workspace:** [review.xthw.top](https://review.xthw.top)
 
 </div>
 
