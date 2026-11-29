@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+- Use the `subagent_fork` tool when the plugin-scoped subagent provider list
+  does not expose the fork provider directly; show available providers when
+  neither path works.
+- Guard null per-file decisions in the web review detail, fixing blank pages
+  for submitted reviews with undecided files.
+
 ## 1.0.1
 
 - Web review chat now runs in a forked side agent with the main session as
