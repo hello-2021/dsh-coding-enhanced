@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1
+
+- Web review chat now runs in a forked side agent with the main session as
+  context; questions and answers no longer append to the main conversation.
+- Finish shows an applying state, polls as a fallback, and fails visibly after
+  60 seconds instead of waiting forever.
+- Ask AI fills about half of the sidebar space below the tabs.
+- Approve/reject cards use quiet green/red edges and two-tone buttons.
+
 ## 1.0.0
 
 - First stable release of the DSH review workspace, published for the
@@ -7,8 +16,10 @@
 - Web review console: review list, per-file diff, line-level AI notes,
   approve/reject/edit/reset, round markers, floating finish bar, and the
   global Ask AI panel.
-- Main-agent review chat, unique `review-xxxx` names, and non-blocking
-  review waiter.
+- Approved/rejected files color the whole card edge green/red; the selected
+  button uses a subtle two-tone gradient and small shadow instead of a title pill.
+- Forked review chat with main-session context, unique `review-xxxx` names,
+  and the non-blocking review waiter.
 - Live demo: https://review.xthw.top
 
 ## 0.9.4

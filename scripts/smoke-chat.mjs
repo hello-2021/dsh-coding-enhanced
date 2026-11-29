@@ -40,16 +40,18 @@ class MockWebSocket {
 globalThis.WebSocket = MockWebSocket
 
 const handlers = new Map()
-const messages = []
+let activationSpec = null
+let sendSpec = null
+let mainTurns = 0
 const parent = {
   id: 'session-smoke',
   status: 'idle',
   session: { id: 'session-smoke', header: { origin: 'human', delegationDepth: 0 } },
-  followup(message) { messages.push(message) },
-  steer(message) { messages.push(message) },
-  whenIdle() { return Promise.resolve() },
+  followup() { mainTurns += 1 },
+  steer() { mainTurns += 1 },
 }
 let liveAgents = [parent]
+let providers = ['spawn', 'fork']
 const ctx = {
   logger: { info() {}, warn() {}, error() {} },
   tools: { get() { return undefined }, register() {} },
@@ -67,9 +69,15 @@ const ctx = {
     get(id) { return id === 'session-smoke' ? parent : undefined },
   },
   subagents: {
-    listProviders() { return ['spawn'] },
-    async startActivation() { return { childId: 'child-chat-1', result: Promise.resolve(), dispose: async () => {} } },
-    async sendMessage() { return 'msg-2' },
+    listProviders() { return providers },
+    async startActivation(spec) {
+      activationSpec = spec
+      return { childId: 'child-chat-1', result: Promise.resolve(), dispose: async () => {} }
+    },
+    async sendMessage(sender, target, content, options) {
+      sendSpec = { sender, target, content, options }
+      return 'msg-2'
+    },
   },
   connection: { fetch: { register() {} } },
 }
@@ -78,60 +86,61 @@ apply(ctx)
 const bridge = sockets[0]
 assert.ok(bridge)
 const send = (message) => bridge.emit('message', { data: JSON.stringify(message) })
-const sessionEvent = (type, data = {}) => {
-  for (const fn of handlers.get('session/event') ?? []) fn({ id: 'session-smoke' }, { type, data })
+const childEvent = (type, data = {}) => {
+  for (const fn of handlers.get('session/event') ?? []) fn({ id: 'child-chat-1' }, { type, data })
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20))
 
 send({ type: 'review.catalog', reviews: [{ id: 'review-auth', title: 'review-auth-cleanup', sessionId: 'session-smoke', entries: [] }] })
 send({ type: 'chat.send', requestId: 'req-1', sessionId: 'session-smoke', text: 'What changed in review-auth-cleanup?' })
 await tick()
-assert.equal(messages.length, 1, 'main agent received the question')
-assert.equal(messages[0].source.kind, 'user')
-assert.equal(messages[0].role, 'user', 'chat message carries the user role the session schema requires')
-assert.match(messages[0].content[0].text, /review-auth-cleanup/)
-assert.match(messages[0].content[0].text, /What changed/)
-assert.match(messages[0].content[0].text, /Do not finish, approve or reject/)
+assert.ok(activationSpec, 'fork activation was started')
+assert.equal(activationSpec.provider, 'fork')
+assert.equal(activationSpec.delivery, 'caller')
+assert.equal(activationSpec.request.parent, parent)
+assert.match(activationSpec.request.prompt[0].text, /review-auth-cleanup/)
+assert.match(activationSpec.request.prompt[0].text, /What changed/)
+assert.match(activationSpec.request.prompt[0].text, /forked review assistant/)
+assert.equal(mainTurns, 0, 'chat never appends to the main agent')
 
-sessionEvent('turn/start', { turn: 7 })
-sessionEvent('assistant/message', { message: { content: [{ type: 'text', text: 'It renamed the auth helper.' }] } })
-sessionEvent('turn/end', { turn: 7 })
+childEvent('assistant/message', { message: { content: [{ type: 'text', text: 'It renamed the auth helper.' }] } })
+childEvent('turn/end', { turn: 1 })
 await tick()
 const first = sent.find((message) => message.type === 'chat.message' && message.requestId === 'req-1')
 assert.ok(first, 'answer forwarded to the web chat')
 assert.equal(first.role, 'assistant')
 assert.equal(first.text, 'It renamed the auth helper.')
 
-parent.status = 'running'
 send({ type: 'chat.send', requestId: 'req-2', sessionId: 'session-smoke', text: 'And review-web-chat?' })
+await tick()
+assert.ok(sendSpec, 'follow-up went to the forked child')
+assert.equal(sendSpec.target, 'child-chat-1')
+assert.match(sendSpec.content[0].text, /review-web-chat/)
+
 send({ type: 'chat.send', requestId: 'req-3', sessionId: 'session-smoke', text: 'One more.' })
 await tick()
-assert.equal(messages.length, 2, 'running agent still gets a follow-up')
-assert.match(messages[1].content[0].text, /review-web-chat/)
-assert.equal(messages.filter((message) => message.content[0].text.includes('One more')).length, 0, 'second message queued')
+assert.equal(sendSpec.content[0].text.includes('One more'), false, 'second message queued while the child is busy')
 
-sessionEvent('turn/end', { turn: 8 })
-await tick()
-assert.equal(sent.filter((message) => message.type === 'chat.message' && message.requestId === 'req-2').length, 0, 'previous turn end does not resolve the chat')
-sessionEvent('turn/start', { turn: 9 })
-sessionEvent('assistant/message', { message: { content: [{ type: 'text', text: 'Web chat uses the global thread.' }] } })
-sessionEvent('turn/end', { turn: 9 })
+childEvent('assistant/message', { message: { content: [{ type: 'text', text: 'Web chat uses the forked agent.' }] } })
+childEvent('turn/end', { turn: 2 })
 await tick()
 const second = sent.find((message) => message.type === 'chat.message' && message.requestId === 'req-2')
-assert.ok(second, 'queued answer resolves after the next turn')
-assert.equal(messages.length, 3, 'third message started after the second finished')
-assert.match(messages[2].content[0].text, /One more/)
+assert.ok(second, 'follow-up answer forwarded')
+assert.equal(sendSpec.content[0].text.includes('One more'), true, 'queued message starts after the previous answer')
 
-sessionEvent('turn/start', { turn: 10 })
-sessionEvent('assistant/message', { message: { content: [{ type: 'text', text: 'Third answer.' }] } })
-sessionEvent('turn/end', { turn: 10 })
+childEvent('assistant/message', { message: { content: [{ type: 'text', text: 'Third answer.' }] } })
+childEvent('turn/end', { turn: 3 })
 await tick()
 assert.ok(sent.find((message) => message.type === 'chat.message' && message.requestId === 'req-3'), 'third answer forwarded')
+assert.equal(mainTurns, 0, 'main agent never received a chat turn')
 
+providers = []
 liveAgents = []
+const before = activationSpec
 send({ type: 'chat.send', requestId: 'req-4', text: 'Anybody there?' })
 await tick()
 const failed = sent.find((message) => message.type === 'chat.error' && message.requestId === 'req-4')
 assert.ok(failed, 'chat.error when no live session exists')
+assert.equal(activationSpec, before, 'no activation without a live parent')
 console.log('host chat smoke: ok')
 fs.rmSync(home, { recursive: true, force: true })

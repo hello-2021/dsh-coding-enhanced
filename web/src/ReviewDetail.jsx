@@ -12,6 +12,7 @@ function reviewTitle(review) {
 function statusOf(review) {
   if (review?.finished) return 'finished'
   if (review?.canceled) return 'canceled'
+  if (review?.applying === true) return 'applying'
   if (review?.submitted) return 'submitted'
   if (review?.status && ['open', 'submitted', 'finished', 'canceled'].includes(review.status)) return review.status
   return 'open'
@@ -143,7 +144,7 @@ function decisionLabel(decision) {
   return null
 }
 
-export default function ReviewDetail({ review, onBack, send }) {
+export default function ReviewDetail({ review, onBack, send, onRefreshReview }) {
   const entries = Array.isArray(review?.entries) ? review.entries : []
   const [decisions, setDecisions] = useState({})
   const [comments, setComments] = useState({})
@@ -162,6 +163,38 @@ export default function ReviewDetail({ review, onBack, send }) {
     setViewer(null)
     setRoundAck({})
   }, [review?.id])
+
+  useEffect(() => {
+    if (review?.applying === true) return
+    setSubmitting(false)
+    if (review?.finished === true) setNotice(null)
+  }, [review?.applying, review?.finished, review?.version])
+
+  useEffect(() => {
+    if (!submitting) return undefined
+    const timer = window.setTimeout(() => {
+      setSubmitting(false)
+      setNotice('DSH did not respond within 60 seconds. Check that the device is online, then try Finish again.')
+    }, 60000)
+    return () => window.clearTimeout(timer)
+  }, [submitting])
+
+  useEffect(() => {
+    if (!submitting || typeof onRefreshReview !== 'function' || review?.id === undefined) return undefined
+    let cancelled = false
+    const timer = window.setInterval(async () => {
+      try {
+        const response = await fetch(`/api/reviews/${encodeURIComponent(review.id)}`, { credentials: 'include' })
+        if (!response.ok) return
+        const data = await response.json()
+        if (!cancelled && data.review) onRefreshReview(data.review)
+      } catch {}
+    }, 1500)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [submitting, review?.id, onRefreshReview])
 
   useEffect(() => {
     if (!review) return
@@ -362,11 +395,12 @@ export default function ReviewDetail({ review, onBack, send }) {
         <div className="review-files">
           {entries.map((item, itemIndex) => {
             const decision = decisions[item.id]
-            const label = decisionLabel(decision)
             const canView = typeof item.afterText === 'string'
             const canEdit = item.editable === true && canView
+            const decided = decision !== undefined && decision.stale !== true
+            const state = decided ? (decision.outcome === 'edited' ? 'edited' : decision.approved === true ? 'approved' : decision.approved === false ? 'rejected' : '') : ''
             return (
-              <section className="review-file" key={item.id ?? item.path ?? itemIndex}>
+              <section className={`review-file ${state}`} key={item.id ?? item.path ?? itemIndex}>
                 <header className="review-file-head">
                   <div className="review-file-path">
                     <strong>{item.display ?? item.path}</strong>
@@ -377,7 +411,6 @@ export default function ReviewDetail({ review, onBack, send }) {
                       <span className="del">−{item.removed ?? 0}</span>
                     </span>
                     {item.warning ? <span className="file-warning">!</span> : null}
-                    {label ? <span className={label.className}>{label.text}</span> : null}
                   </div>
                   <div className="review-file-actions">
                     {canView ? (
@@ -392,7 +425,8 @@ export default function ReviewDetail({ review, onBack, send }) {
                     ) : null}
                     <button
                       type="button"
-                      className={decision?.approved === true && !decision?.stale ? 'button small primary' : 'button small'}
+                      className={`button small decision-approve${decision?.approved === true && !decision?.stale ? ' active' : ''}`}
+                      aria-pressed={decision?.approved === true && !decision?.stale}
                       disabled={finished || busy}
                       onClick={() => decide(item, true)}
                     >
@@ -400,7 +434,8 @@ export default function ReviewDetail({ review, onBack, send }) {
                     </button>
                     <button
                       type="button"
-                      className={decision?.approved === false && !decision?.stale ? 'button small primary' : 'button small'}
+                      className={`button small decision-reject${decision?.approved === false && !decision?.stale ? ' active' : ''}`}
+                      aria-pressed={decision?.approved === false && !decision?.stale}
                       disabled={finished || busy}
                       onClick={() => decide(item, false)}
                     >

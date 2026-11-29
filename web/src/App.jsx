@@ -181,6 +181,7 @@ function Shell({ user, view, onNavigate, onBack, socketState, devices, onLogout,
             </button>
           ))}
         </nav>
+        <div className="sidebar-gap" aria-hidden="true" />
         <ChatPanel messages={chat.messages} busy={chat.busy} error={chat.error} onSend={onSendChat} />
         <div className="sidebar-foot">
           <div className="device-summary">
@@ -620,6 +621,14 @@ export default function App() {
     }
   }
 
+  const refreshReview = useCallback((next) => {
+    if (next === null || typeof next !== 'object') return
+    setReview(next)
+    setReviews((current) => current.map((item) => item.id === next.id
+      ? { ...item, title: next.title ?? item.title, status: next.finished === true ? 'finished' : next.submitted === true ? 'submitted' : 'open', version: next.version ?? item.version, updatedAt: Date.now() }
+      : item))
+  }, [])
+
   const sendChat = (text) => {
     const socket = socketRef.current
     if (socket === null || socket.readyState !== WebSocket.OPEN) {
@@ -657,6 +666,7 @@ export default function App() {
         <WebReviewDetail
           review={review}
           send={sendWs}
+          onRefreshReview={refreshReview}
           onBack={() => {
             setView('reviews')
             setReview(null)
