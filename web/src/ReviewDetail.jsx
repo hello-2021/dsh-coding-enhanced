@@ -397,7 +397,7 @@ export default function ReviewDetail({ review, onBack, send, onRefreshReview }) 
             const decision = decisions[item.id] ?? item.decision
             const canView = typeof item.afterText === 'string'
             const canEdit = item.editable === true && canView
-            const decided = decision !== undefined && decision.stale !== true
+            const decided = decision !== undefined && decision !== null && decision.stale !== true
             const approved = decision?.approved === true || decision?.outcome === 'approved'
             const rejected = decision?.approved === false || decision?.outcome === 'rejected'
             const state = decided ? (decision.outcome === 'edited' || decision.edited === true ? 'edited' : approved ? 'approved' : rejected ? 'rejected' : '') : ''
