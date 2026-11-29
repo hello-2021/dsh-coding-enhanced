@@ -394,11 +394,14 @@ export default function ReviewDetail({ review, onBack, send, onRefreshReview }) 
       ) : (
         <div className="review-files">
           {entries.map((item, itemIndex) => {
-            const decision = decisions[item.id]
+            const decision = decisions[item.id] ?? item.decision
             const canView = typeof item.afterText === 'string'
             const canEdit = item.editable === true && canView
             const decided = decision !== undefined && decision.stale !== true
-            const state = decided ? (decision.outcome === 'edited' ? 'edited' : decision.approved === true ? 'approved' : decision.approved === false ? 'rejected' : '') : ''
+            const approved = decision?.approved === true || decision?.outcome === 'approved'
+            const rejected = decision?.approved === false || decision?.outcome === 'rejected'
+            const state = decided ? (decision.outcome === 'edited' || decision.edited === true ? 'edited' : approved ? 'approved' : rejected ? 'rejected' : '') : ''
+            const stateLabel = state === 'approved' ? 'Approved' : state === 'rejected' ? 'Rejected' : state === 'edited' ? 'Edited' : ''
             return (
               <section className={`review-file ${state}`} key={item.id ?? item.path ?? itemIndex}>
                 <header className="review-file-head">
@@ -406,6 +409,7 @@ export default function ReviewDetail({ review, onBack, send, onRefreshReview }) 
                     <strong>{item.display ?? item.path}</strong>
                     {item.isNew === true ? <span className="file-chip new-file">new</span> : null}
                     {item.roundUnread === true && (item.round ?? 1) > 1 && roundAck[item.id] !== item.round ? <span className="file-chip round-new">NEW</span> : null}
+                    {finished && state !== '' ? <span className={`file-chip decision-chip ${state}`}>{stateLabel}</span> : null}
                     <span className="file-stat">
                       <span className="add">+{item.added ?? 0}</span>
                       <span className="del">−{item.removed ?? 0}</span>
@@ -425,8 +429,8 @@ export default function ReviewDetail({ review, onBack, send, onRefreshReview }) 
                     ) : null}
                     <button
                       type="button"
-                      className={`button small decision-approve${decision?.approved === true && !decision?.stale ? ' active' : ''}`}
-                      aria-pressed={decision?.approved === true && !decision?.stale}
+                      className={`button small decision-approve${approved ? ' active' : ''}`}
+                      aria-pressed={approved}
                       disabled={finished || busy}
                       onClick={() => decide(item, true)}
                     >
@@ -434,8 +438,8 @@ export default function ReviewDetail({ review, onBack, send, onRefreshReview }) 
                     </button>
                     <button
                       type="button"
-                      className={`button small decision-reject${decision?.approved === false && !decision?.stale ? ' active' : ''}`}
-                      aria-pressed={decision?.approved === false && !decision?.stale}
+                      className={`button small decision-reject${rejected ? ' active' : ''}`}
+                      aria-pressed={rejected}
                       disabled={finished || busy}
                       onClick={() => decide(item, false)}
                     >
